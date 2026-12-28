@@ -9,6 +9,7 @@ from rich.text import Text
 from ai_model_hub.config import Mode, Settings
 from ai_model_hub.core.models import ModelResponse
 from ai_model_hub.db.repository import Conversation
+from ai_model_hub.prompts.catalog import get_specialization
 
 
 CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
@@ -49,8 +50,9 @@ def show_conversations(console: Console, conversations: list[Conversation], page
 
 
 def show_dialog_header(console: Console, conversation: Conversation, settings: Settings) -> None:
+    role = get_specialization(conversation.specialization_id).name if conversation.specialization_id else "Свой промпт"
     console.print(Panel(
-        Text(f"Режим: {conversation.mode.value} | Поставщик: {mode_name(conversation.mode)} | "
+        Text(f"Специализация: {role} | Режим: {conversation.mode.value} | Поставщик: {mode_name(conversation.mode)} | "
         f"Модель: {safe_text(model_id(conversation.mode, settings))}"),
         title=Text(safe_text(conversation.title)), border_style="magenta" if conversation.mode == Mode.THINKING else "cyan",
     ))

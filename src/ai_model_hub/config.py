@@ -28,6 +28,8 @@ class Settings(BaseModel):
     sqlite_path: Path = Path("ai_model_hub.db")
     context_max_messages: int = Field(default=40, ge=0)
     context_max_chars: int = Field(default=20000, gt=0)
+    context_max_input_tokens: int | None = Field(default=None, gt=0)
+    tariff_file: Path = Path("tariffs.json")
     log_level: str = "INFO"
 
     @field_validator("log_level")

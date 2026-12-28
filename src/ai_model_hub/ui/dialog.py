@@ -10,10 +10,11 @@ from ai_model_hub.services.conversations import ConversationService
 from ai_model_hub.ui.input import InputReader
 from ai_model_hub.ui.output import safe_text, show_dialog_header, show_response, show_user
 from ai_model_hub.ui.stats import show_stats
+from ai_model_hub.prompts.catalog import CATALOG
 
 
 LOG = logging.getLogger(__name__)
-HELP = "/model /history /rename /clear /thinking /help /menu /exit /multi"
+HELP = "/role /model /history /rename /clear /thinking /help /menu /exit /multi"
 
 
 def run_dialog(console: Console, reader: InputReader, service: ConversationService,
@@ -33,6 +34,10 @@ def run_dialog(console: Console, reader: InputReader, service: ConversationServi
         elif value == "/thinking":
             show_reasoning = not show_reasoning
             console.print("Отображение размышлений включено" if show_reasoning else "Отображение размышлений выключено")
+        elif value == "/role":
+            for item in CATALOG:
+                console.print(f"{item.id}: {item.name}. {item.description}")
+            service.change_specialization(identifier, reader.ask("Идентификатор специализации: "))
         elif value == "/model":
             service.change_mode(identifier, reader.mode())
         elif value == "/rename":

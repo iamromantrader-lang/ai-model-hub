@@ -3,7 +3,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
-from ai_model_hub.db.schema import SCHEMA, SCHEMA_VERSION
+from ai_model_hub.db.schema import MIGRATION_2, SCHEMA, SCHEMA_VERSION
 
 
 class Database:
@@ -35,4 +35,8 @@ class Database:
                 for statement in SCHEMA.split(";"):
                     if statement.strip():
                         connection.execute(statement)
-                connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+                version = 1
+            if version == 1:
+                for statement in MIGRATION_2:
+                    connection.execute(statement)
+                connection.execute("PRAGMA user_version = 2")

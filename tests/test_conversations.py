@@ -33,7 +33,7 @@ def test_schema_and_restart(setup):
     assert Database(path).path == path
     assert ConversationRepository(Database(path)).get(item.id).title == "Тест"
     with Database(path).connect() as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
         assert connection.execute("PRAGMA foreign_keys").fetchone()[0] == 1
 
 

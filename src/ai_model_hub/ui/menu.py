@@ -11,6 +11,9 @@ from ai_model_hub.ui.dialog import run_dialog
 from ai_model_hub.ui.input import InputReader
 from ai_model_hub.ui.output import show_conversations, show_menu
 from ai_model_hub.ui.stats import show_stats
+from ai_model_hub.prompts.catalog import CATALOG
+from ai_model_hub.services.limits import Limits
+from decimal import Decimal
 
 
 LOG = logging.getLogger(__name__)
@@ -77,19 +80,36 @@ class Application:
             f"сообщений: {self.service.context.max_messages}; символов: {self.service.context.max_chars}. "
             "Изменения действуют только в текущем сеансе."
         )
-        command = self.reader.ask("m режим, t размышления, h сообщения, c символы, Enter назад: ").lower()
+        command = self.reader.ask("m режим, t размышления, h сообщения, c символы, i примерный вход, b бюджет, l лимиты, Enter назад: ").lower()
         if command == "m":
             self.mode = self.reader.mode()
         elif command == "t":
             self.show_reasoning = not self.show_reasoning
-        elif command in ("h", "c"):
+        elif command == "l":
+            currency = self.reader.ask("Валюта (пусто отключает лимиты): ").upper()
+            if not currency:
+                self.service.preferences.set_limits(Limits("USD"))
+            else:
+                def amount(name):
+                    value = self.reader.ask(name)
+                    return Decimal(value) if value else None
+                limits = Limits(currency, amount("Дневной лимит: "),
+                                amount("Месячный лимит: "), amount("Лимит запроса: "))
+                if any(value is not None and value < 0 for value in (limits.daily, limits.monthly, limits.per_request)):
+                    raise ValueError("Лимит должен быть неотрицательным")
+                self.service.preferences.set_limits(limits)
+        elif command in ("h", "c", "i", "b"):
             value = self.reader.ask("Новое ограничение: ")
-            if not value.isdigit() or (command == "c" and int(value) == 0):
+            if not value.isdigit() or (command in ("c", "i", "b") and int(value) == 0):
                 raise ValueError("Укажите допустимое число")
             if command == "h":
                 self.service.context.max_messages = int(value)
-            else:
+            elif command == "c":
                 self.service.context.max_chars = int(value)
+            elif command == "i":
+                self.service.context.max_input_tokens = int(value)
+            else:
+                self.service.settings = self.service.settings.model_copy(update={"thinking_budget_tokens": int(value)})
 
     def run(self) -> int:
         try:
@@ -106,7 +126,10 @@ class Application:
                     if choice == "1":
                         title = self.reader.ask("Название диалога: ") or "Новый диалог"
                         prompt = self.reader.ask("Системный промпт (можно пустой): ")
-                        item = self.service.create(title, prompt, self.mode)
+                        for role in CATALOG:
+                            self.console.print(f"{role.id}: {role.name}. {role.description}")
+                        role_id = self.reader.ask("Специализация [Enter: универсальная]: ") or "general"
+                        item = self.service.create(title, prompt, self.mode, role_id)
                         self.show_reasoning = run_dialog(self.console, self.reader, self.service, item.id, self.show_reasoning)
                     elif choice == "2":
                         item = self.choose_dialog()

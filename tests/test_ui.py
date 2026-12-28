@@ -29,7 +29,7 @@ def make_app(tmp_path, answers, width=80):
 
 
 def test_end_to_end_and_restore(tmp_path):
-    answers = iter(("", "1", "Тест", "Правило", "Вопрос", "/model", "2", "Продолжить",
+    answers = iter(("", "1", "Тест", "Правило", "", "Вопрос", "/model", "2", "Продолжить",
                     "/menu", "8"))
     app, service, provider, stream = make_app(tmp_path, answers)
     assert app.run() == 0
@@ -80,7 +80,7 @@ def test_stats_missing(tmp_path):
 
 
 def test_commands_and_archive(tmp_path):
-    answers = iter(("", "1", "Тест", "", "/thinking", "/help", "/clear", "/rename", "Новое", "/menu",
+    answers = iter(("", "1", "Тест", "", "", "/thinking", "/help", "/clear", "/rename", "Новое", "/menu",
                     "3", "1", "a", "4", "1", "u", "8"))
     app, service, _, _ = make_app(tmp_path, answers)
     assert app.run() == 0

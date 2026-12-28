@@ -1,4 +1,4 @@
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE conversations (
@@ -42,3 +42,11 @@ CREATE INDEX messages_conversation_order ON messages(conversation_id, position);
 CREATE INDEX conversations_updated ON conversations(updated_at);
 CREATE INDEX token_usage_conversation ON token_usage(conversation_id);
 """
+
+MIGRATION_2 = (
+    "ALTER TABLE conversations ADD COLUMN specialization_id TEXT",
+    "ALTER TABLE token_usage ADD COLUMN estimated_cost TEXT",
+    "ALTER TABLE token_usage ADD COLUMN cost_currency TEXT",
+    "ALTER TABLE token_usage ADD COLUMN tariff_snapshot TEXT",
+    "CREATE TABLE local_settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)",
+)
