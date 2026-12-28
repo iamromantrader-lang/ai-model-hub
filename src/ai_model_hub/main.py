@@ -16,10 +16,11 @@ def main() -> int:
         settings = load_settings()
         service = ConversationService(ConversationRepository(Database(settings.sqlite_path)), settings)
         return Application(settings, service, console).run()
-    except (ValueError, sqlite3.Error) as error:
-        console.print(str(error), style="red")
+    except (ValueError, sqlite3.Error, OSError) as error:
+        logging.getLogger(__name__).error("Ошибка запуска: %s", type(error).__name__)
+        console.print("Не удалось открыть базу данных или настройки", style="red")
         return 2
-    except Exception:
-        logging.getLogger(__name__).exception("Непредвиденная ошибка запуска")
+    except Exception as error:
+        logging.getLogger(__name__).error("Непредвиденная ошибка запуска: %s", type(error).__name__)
         console.print("Не удалось запустить приложение", style="red")
         return 2

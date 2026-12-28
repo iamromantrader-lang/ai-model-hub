@@ -126,10 +126,13 @@ class Application:
                         return 0
                     else:
                         self.console.print("Неизвестный пункт меню", style="yellow")
-                except (ValueError, LookupError, sqlite3.Error) as error:
+                except (ValueError, LookupError) as error:
                     self.console.print(str(error), style="red")
-                except Exception:
-                    LOG.exception("Непредвиденная ошибка интерфейса")
+                except sqlite3.Error as error:
+                    LOG.error("Ошибка базы данных в меню: %s", type(error).__name__)
+                    self.console.print("Ошибка базы данных. Операция не выполнена", style="red")
+                except Exception as error:
+                    LOG.error("Непредвиденная ошибка интерфейса: %s", type(error).__name__)
                     self.console.print("Не удалось выполнить действие", style="red")
         except (KeyboardInterrupt, EOFError):
             self.console.print("Работа завершена")

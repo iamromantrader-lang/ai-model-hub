@@ -2,12 +2,13 @@ import logging
 import sqlite3
 
 from rich.console import Console
+from rich.text import Text
 
 from ai_model_hub.api.openai_adapter import ProviderError
 from ai_model_hub.services.context import ContextTooLargeError
 from ai_model_hub.services.conversations import ConversationService
 from ai_model_hub.ui.input import InputReader
-from ai_model_hub.ui.output import show_dialog_header, show_response, show_user
+from ai_model_hub.ui.output import safe_text, show_dialog_header, show_response, show_user
 from ai_model_hub.ui.stats import show_stats
 
 
@@ -40,7 +41,7 @@ def run_dialog(console: Console, reader: InputReader, service: ConversationServi
                 service.rename(identifier, title)
         elif value == "/history":
             for message in service.history(identifier):
-                show_user(console, message.content) if message.role == "user" else console.print(message.content)
+                show_user(console, message.content) if message.role == "user" else console.print(Text(safe_text(message.content)))
         elif not value:
             console.print("Пустой запрос", style="yellow")
         elif value.startswith("/"):
@@ -53,8 +54,11 @@ def run_dialog(console: Console, reader: InputReader, service: ConversationServi
                 if response:
                     show_response(console, response, show_reasoning)
                     show_stats(console, service.repository.database, identifier)
-            except (ProviderError, ContextTooLargeError, sqlite3.Error) as error:
-                console.print(str(error), style="red")
-            except Exception:
-                LOG.exception("Непредвиденная ошибка при отправке запроса")
+            except (ProviderError, ContextTooLargeError) as error:
+                console.print(Text(safe_text(str(error))), style="red")
+            except sqlite3.Error as error:
+                LOG.error("Ошибка базы данных при отправке запроса: %s", type(error).__name__)
+                console.print("Ошибка базы данных. Сообщение не сохранено", style="red")
+            except Exception as error:
+                LOG.error("Непредвиденная ошибка при отправке запроса: %s", type(error).__name__)
                 console.print("Не удалось обработать запрос", style="red")

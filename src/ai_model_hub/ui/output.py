@@ -4,13 +4,14 @@ from rich.console import Console
 from rich.markdown import Markdown
 from rich.panel import Panel
 from rich.table import Table
+from rich.text import Text
 
 from ai_model_hub.config import Mode, Settings
 from ai_model_hub.core.models import ModelResponse
 from ai_model_hub.db.repository import Conversation
 
 
-CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
 
 def safe_text(value: str) -> str:
@@ -43,26 +44,26 @@ def show_conversations(console: Console, conversations: list[Conversation], page
     for number, item in enumerate(conversations[start:start + page_size], start + 1):
         date, time = item.updated_at[:10], item.updated_at[11:16]
         date = ".".join(reversed(date.split("-")))
-        table.add_row(str(number), safe_text(item.title), item.mode.value, f"{date} {time}")
+        table.add_row(str(number), Text(safe_text(item.title)), item.mode.value, f"{date} {time}")
     console.print(table)
 
 
 def show_dialog_header(console: Console, conversation: Conversation, settings: Settings) -> None:
     console.print(Panel(
-        f"Режим: {conversation.mode.value} | Поставщик: {mode_name(conversation.mode)} | "
-        f"Модель: {safe_text(model_id(conversation.mode, settings))}",
-        title=safe_text(conversation.title), border_style="magenta" if conversation.mode == Mode.THINKING else "cyan",
+        Text(f"Режим: {conversation.mode.value} | Поставщик: {mode_name(conversation.mode)} | "
+        f"Модель: {safe_text(model_id(conversation.mode, settings))}"),
+        title=Text(safe_text(conversation.title)), border_style="magenta" if conversation.mode == Mode.THINKING else "cyan",
     ))
 
 
 def show_user(console: Console, value: str) -> None:
-    console.print(Panel(safe_text(value), title="Вы", border_style="cyan"))
+    console.print(Panel(Text(safe_text(value)), title="Вы", border_style="cyan"))
 
 
 def show_response(console: Console, response: ModelResponse, show_reasoning: bool = True) -> None:
     if show_reasoning and response.reasoning_blocks:
         for block in response.reasoning_blocks:
-            console.print(Panel(safe_text(block), title="Доступные размышления", border_style="magenta"))
+            console.print(Panel(Text(safe_text(block)), title="Доступные размышления", border_style="magenta"))
     console.print(Panel(Markdown(safe_text(response.text)), title="Ассистент", border_style="green"))
     if response.usage:
         usage = response.usage
