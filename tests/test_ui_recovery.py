@@ -84,8 +84,9 @@ def test_database_read_and_write_errors(tmp_path, caplog):
 
 
 def test_unavailable_path(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
     settings = Settings(sqlite_path=tmp_path / "missing" / "data.db")
-    monkeypatch.setattr("ai_model_hub.main.load_settings", lambda: settings)
+    monkeypatch.setattr("ai_model_hub.main.load_settings", lambda env_file: settings)
     monkeypatch.setattr("ai_model_hub.main.Database", lambda path: (_ for _ in ()).throw(sqlite3.OperationalError("нет доступа")))
     assert main() == 2
     assert "Не удалось открыть базу" in capsys.readouterr().out

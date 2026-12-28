@@ -153,7 +153,8 @@ def test_close():
     client.close.assert_called_once()
 
 
-def test_mode_selection(monkeypatch, capsys):
+def test_mode_selection(monkeypatch, capsys, tmp_path):
+    monkeypatch.chdir(tmp_path)
     assert parse_mode("") == Mode.THINKING
     assert parse_mode("normal") == Mode.NORMAL
     with pytest.raises(ValueError):

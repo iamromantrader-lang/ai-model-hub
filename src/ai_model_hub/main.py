@@ -1,5 +1,6 @@
 import logging
 import sqlite3
+from pathlib import Path
 
 from rich.console import Console
 
@@ -13,7 +14,7 @@ from ai_model_hub.ui.menu import Application
 def main() -> int:
     console = Console()
     try:
-        settings = load_settings()
+        settings = load_settings(Path(".env"))
         service = ConversationService(ConversationRepository(Database(settings.sqlite_path)), settings)
         return Application(settings, service, console).run()
     except (ValueError, sqlite3.Error, OSError) as error:

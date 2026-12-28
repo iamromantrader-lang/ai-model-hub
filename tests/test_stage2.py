@@ -40,7 +40,8 @@ def test_imports():
     assert ModelResponse("Ответ", "модель").usage is None
 
 
-def test_entrypoint(capsys, monkeypatch):
+def test_entrypoint(capsys, monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
     choices = iter(("", "8"))
     monkeypatch.setattr("builtins.input", lambda _: next(choices))
     assert main() == 0
