@@ -2,6 +2,7 @@ from collections.abc import Callable
 
 import openai
 
+from ai_model_hub.api.status import http_status_message
 from ai_model_hub.config import Mode, Settings
 from ai_model_hub.core.models import ModelRequest, ModelResponse, TokenUsage
 
@@ -74,22 +75,22 @@ class OpenAIAdapter:
                 messages=[{"role": item.role, "content": item.content} for item in request.messages],
                 max_tokens=self.settings.max_output_tokens,
             )
-        except openai.AuthenticationError:
-            raise ProviderAuthenticationError("Ошибка авторизации поставщика") from None
-        except openai.PermissionDeniedError:
-            raise ProviderPermissionError("Недостаточно прав доступа") from None
-        except openai.NotFoundError:
-            raise ProviderModelError("Модель недоступна") from None
-        except openai.RateLimitError:
-            raise ProviderRateLimitError("Превышен лимит запросов") from None
+        except openai.AuthenticationError as error:
+            raise ProviderAuthenticationError(http_status_message(error.status_code)) from None
+        except openai.PermissionDeniedError as error:
+            raise ProviderPermissionError(http_status_message(error.status_code)) from None
+        except openai.NotFoundError as error:
+            raise ProviderModelError(http_status_message(error.status_code)) from None
+        except openai.RateLimitError as error:
+            raise ProviderRateLimitError(http_status_message(error.status_code)) from None
         except openai.APITimeoutError:
             raise ProviderTimeoutError("Истекло время ожидания") from None
         except openai.APIConnectionError:
             raise ProviderNetworkError("Ошибка соединения с поставщиком") from None
-        except openai.InternalServerError:
-            raise ProviderServerError("Ошибка сервера поставщика") from None
-        except openai.APIStatusError:
-            raise ProviderError("Ошибка ответа поставщика") from None
+        except openai.InternalServerError as error:
+            raise ProviderServerError(http_status_message(error.status_code)) from None
+        except openai.APIStatusError as error:
+            raise ProviderError(http_status_message(error.status_code)) from None
         try:
             choice = response.choices[0]
             text = choice.message.content

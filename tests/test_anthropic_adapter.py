@@ -118,19 +118,20 @@ def test_malformed():
         instance.generate(request())
 
 
-@pytest.mark.parametrize("sdk_error, expected", [
-    (anthropic.AuthenticationError, ProviderAuthenticationError),
-    (anthropic.PermissionDeniedError, ProviderPermissionError),
-    (anthropic.NotFoundError, ProviderModelError),
-    (anthropic.RateLimitError, ProviderRateLimitError),
-    (anthropic.InternalServerError, ProviderServerError),
+@pytest.mark.parametrize("sdk_error, status, expected", [
+    (anthropic.AuthenticationError, 401, ProviderAuthenticationError),
+    (anthropic.PermissionDeniedError, 403, ProviderPermissionError),
+    (anthropic.NotFoundError, 404, ProviderModelError),
+    (anthropic.RateLimitError, 429, ProviderRateLimitError),
+    (anthropic.InternalServerError, 500, ProviderServerError),
 ])
-def test_status_errors(sdk_error, expected):
+def test_status_errors(sdk_error, status, expected):
     instance, client, _ = adapter()
-    response = httpx.Response(401, request=httpx.Request("POST", "https://example.test"))
+    response = httpx.Response(status, request=httpx.Request("POST", "https://example.test"))
     client.messages.create.side_effect = sdk_error("private-marker", response=response, body=None)
     with pytest.raises(expected) as error:
         instance.generate(request())
+    assert f"HTTP {status}:" in str(error.value)
     assert "private-marker" not in str(error.value)
 
 

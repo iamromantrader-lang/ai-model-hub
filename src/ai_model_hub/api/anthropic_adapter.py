@@ -8,6 +8,7 @@ from ai_model_hub.api.openai_adapter import (
     ProviderRateLimitError, ProviderResponseError, ProviderServerError,
     ProviderTimeoutError,
 )
+from ai_model_hub.api.status import http_status_message
 from ai_model_hub.config import Mode, Settings
 from ai_model_hub.core.models import ModelRequest, ModelResponse, TokenUsage
 
@@ -57,22 +58,22 @@ class AnthropicAdapter:
             params["system"] = "\n".join(system)
         try:
             response = self.client.messages.create(**params)
-        except anthropic.AuthenticationError:
-            raise ProviderAuthenticationError("Ошибка авторизации поставщика") from None
-        except anthropic.PermissionDeniedError:
-            raise ProviderPermissionError("Недостаточно прав доступа") from None
-        except anthropic.NotFoundError:
-            raise ProviderModelError("Модель недоступна") from None
-        except anthropic.RateLimitError:
-            raise ProviderRateLimitError("Превышен лимит запросов") from None
+        except anthropic.AuthenticationError as error:
+            raise ProviderAuthenticationError(http_status_message(error.status_code)) from None
+        except anthropic.PermissionDeniedError as error:
+            raise ProviderPermissionError(http_status_message(error.status_code)) from None
+        except anthropic.NotFoundError as error:
+            raise ProviderModelError(http_status_message(error.status_code)) from None
+        except anthropic.RateLimitError as error:
+            raise ProviderRateLimitError(http_status_message(error.status_code)) from None
         except anthropic.APITimeoutError:
             raise ProviderTimeoutError("Истекло время ожидания") from None
         except anthropic.APIConnectionError:
             raise ProviderNetworkError("Ошибка соединения с поставщиком") from None
-        except anthropic.InternalServerError:
-            raise ProviderServerError("Ошибка сервера поставщика") from None
-        except anthropic.APIStatusError:
-            raise ProviderError("Ошибка ответа поставщика") from None
+        except anthropic.InternalServerError as error:
+            raise ProviderServerError(http_status_message(error.status_code)) from None
+        except anthropic.APIStatusError as error:
+            raise ProviderError(http_status_message(error.status_code)) from None
         try:
             if not isinstance(response.model, str) or not response.model:
                 raise TypeError

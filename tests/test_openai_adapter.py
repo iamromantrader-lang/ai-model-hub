@@ -99,19 +99,20 @@ def test_configuration_and_secret():
         instance.generate(ModelRequest((Message("user", "x"),), Mode.THINKING))
 
 
-@pytest.mark.parametrize("sdk_error, expected", [
-    (openai.AuthenticationError, ProviderAuthenticationError),
-    (openai.PermissionDeniedError, ProviderPermissionError),
-    (openai.NotFoundError, ProviderModelError),
-    (openai.RateLimitError, ProviderRateLimitError),
-    (openai.InternalServerError, ProviderServerError),
+@pytest.mark.parametrize("sdk_error, status, expected", [
+    (openai.AuthenticationError, 401, ProviderAuthenticationError),
+    (openai.PermissionDeniedError, 403, ProviderPermissionError),
+    (openai.NotFoundError, 404, ProviderModelError),
+    (openai.RateLimitError, 429, ProviderRateLimitError),
+    (openai.InternalServerError, 500, ProviderServerError),
 ])
-def test_status_errors(sdk_error, expected):
-    response = httpx.Response(401, request=httpx.Request("POST", "https://example.test/v1"))
+def test_status_errors(sdk_error, status, expected):
+    response = httpx.Response(status, request=httpx.Request("POST", "https://example.test/v1"))
     instance, client, _ = adapter()
     client.chat.completions.create.side_effect = sdk_error("secret-marker", response=response, body=None)
     with pytest.raises(expected) as error:
         instance.generate(request())
+    assert f"HTTP {status}:" in str(error.value)
     assert "secret-marker" not in str(error.value)
 
 
