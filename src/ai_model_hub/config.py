@@ -26,6 +26,8 @@ class Settings(BaseModel):
     max_output_tokens: int = Field(default=1024, gt=0)
     thinking_budget_tokens: int = Field(default=512, gt=0)
     sqlite_path: Path = Path("ai_model_hub.db")
+    context_max_messages: int = Field(default=40, ge=0)
+    context_max_chars: int = Field(default=20000, gt=0)
     log_level: str = "INFO"
 
     @field_validator("log_level")
