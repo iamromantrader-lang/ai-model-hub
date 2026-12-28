@@ -41,6 +41,7 @@ def test_imports():
 
 
 def test_entrypoint(capsys, monkeypatch):
-    monkeypatch.setattr("builtins.input", lambda _: "")
+    choices = iter(("", "8"))
+    monkeypatch.setattr("builtins.input", lambda _: next(choices))
     assert main() == 0
     assert "thinking" in capsys.readouterr().out
