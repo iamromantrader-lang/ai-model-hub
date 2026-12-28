@@ -6,6 +6,7 @@ from rich.text import Text
 
 from ai_model_hub.api.openai_adapter import ProviderError
 from ai_model_hub.services.context import ContextTooLargeError
+from ai_model_hub.services.limits import SpendingLimitError
 from ai_model_hub.services.conversations import ConversationService
 from ai_model_hub.ui.input import InputReader
 from ai_model_hub.ui.output import safe_text, show_dialog_header, show_response, show_user
@@ -59,7 +60,9 @@ def run_dialog(console: Console, reader: InputReader, service: ConversationServi
                 if response:
                     show_response(console, response, show_reasoning)
                     show_stats(console, service.repository.database, identifier)
-            except (ProviderError, ContextTooLargeError) as error:
+                    if service.last_limit_warning:
+                        console.print(service.last_limit_warning, style="yellow")
+            except (ProviderError, ContextTooLargeError, SpendingLimitError) as error:
                 console.print(Text(safe_text(str(error))), style="red")
             except sqlite3.Error as error:
                 LOG.error("Ошибка базы данных при отправке запроса: %s", type(error).__name__)

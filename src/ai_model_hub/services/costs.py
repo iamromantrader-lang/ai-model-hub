@@ -19,7 +19,7 @@ class Tariff:
     cache_read_price: Decimal | None = None
 
     def __post_init__(self):
-        if self.unit_tokens <= 0 or any(value < 0 for value in (
+        if self.unit_tokens <= 0 or not self.currency or any(not value.is_finite() or value < 0 for value in (
             self.input_price, self.output_price,
             *(value for value in (self.cache_creation_price, self.cache_read_price) if value is not None),
         )):
@@ -71,11 +71,13 @@ class CostCalculator:
         )):
             return CostEstimate(None, tariff.currency, "Некорректная статистика токенов", tariff.snapshot())
         input_tokens = usage.input_tokens
-        if usage.cache_creation_tokens is not None or usage.cache_read_tokens is not None:
+        if tariff.provider == "openai":
             cached = (usage.cache_creation_tokens or 0) + (usage.cache_read_tokens or 0)
             if cached > input_tokens:
                 return CostEstimate(None, tariff.currency, "Неполная семантика статистики кеша", tariff.snapshot())
             input_tokens -= cached
+        elif tariff.provider != "anthropic" and (usage.cache_creation_tokens or usage.cache_read_tokens):
+            return CostEstimate(None, tariff.currency, "Неизвестная семантика статистики кеша", tariff.snapshot())
         amount = (
             Decimal(input_tokens) * tariff.input_price +
             Decimal(usage.output_tokens) * tariff.output_price +

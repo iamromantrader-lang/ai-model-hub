@@ -14,7 +14,7 @@ from ai_model_hub.prompts.catalog import CATALOG
 from ai_model_hub.services.context import ContextTooLargeError
 from ai_model_hub.services.conversations import ConversationService
 from ai_model_hub.services.costs import CostCalculator, Tariff, TariffCatalog
-from ai_model_hub.services.limits import Limits, SpendingLimitError
+from ai_model_hub.services.limits import ControlMode, Limits, SpendingLimitError
 
 
 def tariff(provider="anthropic", model="test"):
@@ -71,7 +71,7 @@ def test_decimal_cost_and_missing():
     price = tariff()
     usage = TokenUsage(100, 50, reasoning_tokens=10, cache_creation_tokens=20, cache_read_tokens=30)
     cost = CostCalculator.calculate(usage, price)
-    assert cost.amount == (Decimal(50) * Decimal(3) + Decimal(50) * Decimal(15) +
+    assert cost.amount == (Decimal(100) * Decimal(3) + Decimal(50) * Decimal(15) +
                            Decimal(20) * Decimal("3.75") + Decimal(30) * Decimal("0.3")) / Decimal(1000000)
     assert CostCalculator.calculate(usage, None).amount is None
     assert CostCalculator.calculate(TokenUsage(), price).amount is None
@@ -89,7 +89,7 @@ def test_historical_cost_and_limits(tmp_path):
     with repository.database.connect() as connection:
         row = connection.execute("SELECT estimated_cost, cost_currency, tariff_snapshot FROM token_usage").fetchone()
     assert Decimal(row[0]) > 0 and row[1] == "USD" and "2026-01-01" in row[2]
-    PreferencesRepository(repository.database).set_limits(Limits("USD", daily=Decimal(1)))
+    PreferencesRepository(repository.database).set_limits(Limits("USD", daily=Decimal("0.00001"), mode=ControlMode.ESTIMATED))
     with pytest.raises(SpendingLimitError):
         service.send(item.id, "Ещё вопрос")
     assert provider.generate.call_count == 1

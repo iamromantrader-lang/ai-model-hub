@@ -2,7 +2,7 @@ import json
 from decimal import Decimal
 
 from ai_model_hub.db.connection import Database
-from ai_model_hub.services.limits import Limits
+from ai_model_hub.services.limits import ControlMode, Limits
 
 
 class PreferencesRepository:
@@ -24,8 +24,13 @@ class PreferencesRepository:
         if value is None:
             return None
         item = json.loads(value)
-        return Limits(item["currency"], *(Decimal(item[key]) if item.get(key) is not None else None
-                                          for key in ("daily", "monthly", "per_request")))
+        return Limits(
+            item["currency"],
+            *(Decimal(item[key]) if item.get(key) is not None else None
+              for key in ("daily", "monthly", "per_request")),
+            mode=ControlMode(item.get("mode", "disabled")),
+            reserve=Decimal(item.get("reserve", "0.30")),
+        )
 
     def set_limits(self, limits: Limits) -> None:
         item = {key: str(value) if value is not None else None

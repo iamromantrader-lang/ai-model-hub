@@ -12,7 +12,7 @@ from ai_model_hub.ui.input import InputReader
 from ai_model_hub.ui.output import show_conversations, show_menu
 from ai_model_hub.ui.stats import show_stats
 from ai_model_hub.prompts.catalog import CATALOG
-from ai_model_hub.services.limits import Limits
+from ai_model_hub.services.limits import ControlMode, Limits
 from decimal import Decimal
 
 
@@ -75,29 +75,54 @@ class Application:
             self.console.print("Действие отменено", style="yellow")
 
     def settings_screen(self) -> None:
+        limits = self.service.preferences.limits()
+        tariff = self.service.tariffs.get(
+            "anthropic" if self.mode.value == "thinking" else "openai",
+            self.settings.thinking_model if self.mode.value == "thinking" else self.settings.standard_model,
+        )
         self.console.print(
             f"Режим: {self.mode.value}; размышления: {'видны' if self.show_reasoning else 'скрыты'}; "
             f"сообщений: {self.service.context.max_messages}; символов: {self.service.context.max_chars}. "
-            "Изменения действуют только в текущем сеансе."
+            f"примерный вход: {self.service.context.max_input_tokens}; "
+            f"бюджет thinking: {self.service.settings.thinking_budget_tokens}. "
+            "Параметры контекста действуют только в текущем сеансе."
         )
+        self.console.print(f"Валюта тарифа: {tariff.currency if tariff else 'Тариф не настроен'}; "
+                           f"контроль: {limits.mode.value if limits else 'disabled'}; "
+                           f"запас: {limits.reserve if limits else Decimal('0.30')}. "
+                           "Денежные лимиты сохраняются локально.")
         command = self.reader.ask("m режим, t размышления, h сообщения, c символы, i примерный вход, b бюджет, l лимиты, Enter назад: ").lower()
         if command == "m":
             self.mode = self.reader.mode()
         elif command == "t":
             self.show_reasoning = not self.show_reasoning
         elif command == "l":
-            currency = self.reader.ask("Валюта (пусто отключает лимиты): ").upper()
-            if not currency:
-                self.service.preferences.set_limits(Limits("USD"))
+            mode_value = self.reader.ask("Контроль [disabled/estimated/strict]: ").lower()
+            try:
+                control = ControlMode(mode_value)
+            except ValueError:
+                raise ValueError("Выберите disabled, estimated или strict") from None
+            if control == ControlMode.DISABLED:
+                self.service.preferences.set_limits(Limits((limits.currency if limits else "USD")))
             else:
+                currency = self.reader.ask("Валюта тарифа: ").upper()
+                if tariff and tariff.currency != currency:
+                    raise ValueError("Валюта тарифа не совпадает с валютой лимита")
                 def amount(name):
                     value = self.reader.ask(name)
-                    return Decimal(value) if value else None
-                limits = Limits(currency, amount("Дневной лимит: "),
-                                amount("Месячный лимит: "), amount("Лимит запроса: "))
-                if any(value is not None and value < 0 for value in (limits.daily, limits.monthly, limits.per_request)):
-                    raise ValueError("Лимит должен быть неотрицательным")
-                self.service.preferences.set_limits(limits)
+                    try:
+                        return Decimal(value) if value else None
+                    except Exception:
+                        raise ValueError("Некорректная денежная сумма") from None
+                daily = amount("Дневной лимит: ")
+                monthly = amount("Месячный лимит: ")
+                per_request = amount("Лимит запроса: ")
+                reserve = amount("Дополнительный запас, например 0.30 [Enter: 0.30]: ")
+                selected = Limits(currency, daily, monthly, per_request, control,
+                                  reserve if reserve is not None else Decimal("0.30"))
+                self.service.preferences.set_limits(selected)
+                if control == ControlMode.ESTIMATED:
+                    self.console.print("Оценочный режим не гарантирует соблюдение бюджета", style="yellow")
         elif command in ("h", "c", "i", "b"):
             value = self.reader.ask("Новое ограничение: ")
             if not value.isdigit() or (command in ("c", "i", "b") and int(value) == 0):

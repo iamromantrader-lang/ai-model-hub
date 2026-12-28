@@ -98,7 +98,7 @@ class ConversationRepository:
         return row is not None
 
     def save_exchange(self, conversation_id: str, request_id: str, user_text: str,
-                      response: ModelResponse, provider: str, cost=None) -> None:
+                      response: ModelResponse, provider: str, cost=None, requested_at: str | None = None) -> None:
         if self.saved_response(request_id, conversation_id):
             return
         self.get(conversation_id)
@@ -107,7 +107,7 @@ class ConversationRepository:
                 "SELECT COALESCE(MAX(position), 0) FROM messages WHERE conversation_id = ?",
                 (conversation_id,),
             ).fetchone()[0]
-            timestamp = now()
+            timestamp = requested_at or now()
             user_id, response_id = str(uuid4()), str(uuid4())
             connection.execute(
                 "INSERT INTO messages VALUES (?, ?, 'user', ?, NULL, NULL, ?, ?)",
@@ -118,15 +118,16 @@ class ConversationRepository:
                 (response_id, conversation_id, response.text, provider, response.model_id,
                  timestamp, position + 2),
             )
-            if response.usage is not None:
-                usage = response.usage
-                connection.execute(
+            usage = response.usage
+            connection.execute(
                     "INSERT INTO token_usage (conversation_id, response_message_id, provider, model_id, "
                     "input_tokens, output_tokens, cache_creation_tokens, cache_read_tokens, requested_at, "
                     "estimated_cost, cost_currency, tariff_snapshot) "
                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (conversation_id, response_id, provider, response.model_id, usage.input_tokens,
-                     usage.output_tokens, usage.cache_creation_tokens, usage.cache_read_tokens, timestamp,
+                    (conversation_id, response_id, provider, response.model_id, usage.input_tokens if usage else None,
+                     usage.output_tokens if usage else None,
+                     usage.cache_creation_tokens if usage else None,
+                     usage.cache_read_tokens if usage else None, timestamp,
                      str(cost.amount) if cost and cost.amount is not None else None,
                      cost.currency if cost else None, cost.tariff_snapshot if cost else None),
                 )

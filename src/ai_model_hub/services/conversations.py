@@ -1,4 +1,5 @@
 from uuid import uuid4
+from datetime import datetime, timedelta, timezone
 
 from ai_model_hub.config import Mode, Settings
 from ai_model_hub.core.models import Message, ModelResponse
@@ -8,14 +9,15 @@ from ai_model_hub.db.preferences import PreferencesRepository
 from ai_model_hub.db.usage import UsageRepository
 from ai_model_hub.prompts.catalog import get_specialization
 from ai_model_hub.services.costs import CostCalculator, TariffCatalog
-from ai_model_hub.services.limits import SpendingLimitError
+from ai_model_hub.services.limits import LimitChecker
 from ai_model_hub.services.context import ContextBuilder
 from ai_model_hub.services.provider_selection import select_provider
 
 
 class ConversationService:
     def __init__(self, repository: ConversationRepository, settings: Settings,
-                 provider_factory=select_provider, tariff_catalog: TariffCatalog | None = None):
+                 provider_factory=select_provider, tariff_catalog: TariffCatalog | None = None,
+                 clock=None, strict_input_bound=None):
         self.repository = repository
         self.settings = settings
         self.provider_factory = provider_factory
@@ -24,6 +26,9 @@ class ConversationService:
         self.tariffs = tariff_catalog or TariffCatalog.from_file(settings.tariff_file)
         self.preferences = PreferencesRepository(repository.database)
         self.usage = UsageRepository(repository.database)
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
+        self.strict_input_bound = strict_input_bound
+        self.last_limit_warning: str | None = None
 
     def create(self, title: str, system_prompt: str = "", mode: Mode = Mode.THINKING,
                specialization_id: str = "general") -> Conversation:
@@ -70,13 +75,47 @@ class ConversationService:
         configured_model = self.settings.thinking_model if conversation.mode == Mode.THINKING else self.settings.standard_model
         tariff = self.tariffs.get(provider_name, configured_model)
         limits = self.preferences.limits()
+        self.last_limit_warning = None
         if limits and limits.active:
-            raise SpendingLimitError("Лимит включён, но нет надёжного локального подсчёта входных токенов")
+            moment = self.clock().astimezone(timezone.utc)
+            day = moment.replace(hour=0, minute=0, second=0, microsecond=0)
+            month = day.replace(day=1)
+            next_month = (month.replace(year=month.year + 1, month=1) if month.month == 12
+                          else month.replace(month=month.month + 1))
+            spent_day = self.usage.spent(limits.currency, day.isoformat(),
+                                         (day + timedelta(days=1)).isoformat()) if limits.daily is not None else None
+            spent_month = self.usage.spent(limits.currency, month.isoformat(),
+                                           next_month.isoformat()) if limits.monthly is not None else None
+            if limits.mode.value == "strict":
+                input_count = self.strict_input_bound(request, provider_name, configured_model) if self.strict_input_bound else None
+                verified = input_count is not None
+            else:
+                input_count = self.context.estimate_chars(sum(len(item.content) for item in request.messages))
+                input_count += 4 * len(request.messages)
+                verified = False
+            decision = LimitChecker(limits).check(tariff, input_count, self.settings.max_output_tokens,
+                                                  spent_day, spent_month, verified_upper_bound=verified)
+            self.last_limit_warning = decision.warning
         provider: AIProvider = self.provider_factory(conversation.mode, self.settings)
         try:
             response = provider.generate(request)
         finally:
             provider.close()
         cost = CostCalculator.calculate(response.usage, self.tariffs.get(provider_name, response.model_id))
-        self.repository.save_exchange(identifier, request_id, user_text, response, provider_name, cost)
+        self.repository.save_exchange(identifier, request_id, user_text, response, provider_name, cost,
+                                      self.clock().astimezone(timezone.utc).isoformat())
+        if limits and limits.active and cost.amount is not None:
+            moment = self.clock().astimezone(timezone.utc)
+            day = moment.replace(hour=0, minute=0, second=0, microsecond=0)
+            month = day.replace(day=1)
+            next_month = (month.replace(year=month.year + 1, month=1) if month.month == 12
+                          else month.replace(month=month.month + 1))
+            day_total = self.usage.spent(limits.currency, day.isoformat(),
+                                         (day + timedelta(days=1)).isoformat()) if limits.daily is not None else None
+            month_total = self.usage.spent(limits.currency, month.isoformat(),
+                                           next_month.isoformat()) if limits.monthly is not None else None
+            if ((limits.per_request is not None and cost.amount > limits.per_request) or
+                    (limits.daily is not None and day_total is not None and day_total > limits.daily) or
+                    (limits.monthly is not None and month_total is not None and month_total > limits.monthly)):
+                self.last_limit_warning = "Расчётные расходы превысили локальный лимит"
         return response
