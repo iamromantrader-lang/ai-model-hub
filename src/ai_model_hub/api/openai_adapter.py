@@ -64,7 +64,7 @@ class OpenAIAdapter:
     def generate(self, request: ModelRequest) -> ModelResponse:
         if self._closed:
             raise ProviderError("Клиент поставщика закрыт")
-        if request.mode != Mode.STANDARD:
+        if request.mode not in (Mode.STANDARD, Mode.NORMAL):
             raise ProviderConfigurationError("Адаптер поддерживает только режим standard")
         if not request.messages:
             raise ProviderConfigurationError("Список сообщений пуст")

@@ -40,6 +40,7 @@ def test_imports():
     assert ModelResponse("Ответ", "модель").usage is None
 
 
-def test_entrypoint(capsys):
+def test_entrypoint(capsys, monkeypatch):
+    monkeypatch.setattr("builtins.input", lambda _: "")
     assert main() == 0
     assert "thinking" in capsys.readouterr().out

@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 class Mode(StrEnum):
     STANDARD = "standard"
+    NORMAL = "normal"
     THINKING = "thinking"
 
 
@@ -17,6 +18,7 @@ class Settings(BaseModel):
     proxyapi_api_key: SecretStr = SecretStr("")
     openai_base_url: str = ""
     anthropic_base_url: str = ""
+    anthropic_api_key: SecretStr = SecretStr("")
     standard_model: str = ""
     thinking_model: str = ""
     default_mode: Mode = Mode.THINKING
@@ -36,7 +38,8 @@ class Settings(BaseModel):
     def require_provider(self, mode: Mode) -> None:
         address = self.anthropic_base_url if mode == Mode.THINKING else self.openai_base_url
         model = self.thinking_model if mode == Mode.THINKING else self.standard_model
-        if not self.proxyapi_api_key.get_secret_value() or not address or not model:
+        key = self.anthropic_api_key if mode == Mode.THINKING else self.proxyapi_api_key
+        if not key.get_secret_value() or not address or not model:
             raise ValueError("Не заполнена конфигурация поставщика для выбранного режима")
 
 
