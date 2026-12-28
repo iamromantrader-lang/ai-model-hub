@@ -7,7 +7,7 @@ from rich.text import Text
 from ai_model_hub.api.openai_adapter import ProviderError
 from ai_model_hub.services.context import ContextTooLargeError
 from ai_model_hub.services.limits import SpendingLimitError
-from ai_model_hub.services.conversations import ConversationService
+from ai_model_hub.services.conversations import ConversationService, PostResponsePersistenceError
 from ai_model_hub.ui.input import InputReader
 from ai_model_hub.ui.output import safe_text, show_dialog_header, show_response, show_user
 from ai_model_hub.ui.stats import show_stats
@@ -59,14 +59,21 @@ def run_dialog(console: Console, reader: InputReader, service: ConversationServi
                 show_user(console, value)
                 if response:
                     show_response(console, response, show_reasoning)
-                    show_stats(console, service.repository.database, identifier)
+                    try:
+                        show_stats(console, service.repository.database, identifier)
+                    except sqlite3.Error as error:
+                        LOG.error("Ошибка чтения статистики: %s", type(error).__name__)
+                        console.print("Ответ сохранён, но статистика недоступна", style="yellow")
                     if service.last_limit_warning:
                         console.print(service.last_limit_warning, style="yellow")
+            except PostResponsePersistenceError as error:
+                show_response(console, error.response, show_reasoning)
+                console.print(str(error), style="red")
             except (ProviderError, ContextTooLargeError, SpendingLimitError) as error:
                 console.print(Text(safe_text(str(error))), style="red")
             except sqlite3.Error as error:
                 LOG.error("Ошибка базы данных при отправке запроса: %s", type(error).__name__)
-                console.print("Ошибка базы данных. Сообщение не сохранено", style="red")
+                console.print("Ошибка базы данных. Сообщение не сохранено. Ответ поставщика мог быть тарифицирован", style="red")
             except Exception as error:
                 LOG.error("Непредвиденная ошибка при отправке запроса: %s", type(error).__name__)
                 console.print("Не удалось обработать запрос", style="red")

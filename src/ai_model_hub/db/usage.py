@@ -16,4 +16,10 @@ class UsageRepository:
             ).fetchall()
         if any(row[0] is None or row[1] != currency for row in rows):
             return None
-        return sum((Decimal(row[0]) for row in rows), Decimal(0))
+        try:
+            values = [Decimal(row[0]) for row in rows]
+        except Exception:
+            return None
+        if any(not value.is_finite() or value < 0 for value in values):
+            return None
+        return sum(values, Decimal(0))

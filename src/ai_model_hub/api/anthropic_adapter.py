@@ -89,9 +89,11 @@ class AnthropicAdapter:
                     thinking_blocks.append(block.thinking)
             usage = None
             if response.usage is not None:
+                output_details = getattr(response.usage, "output_tokens_details", None)
                 usage = TokenUsage(
                     input_tokens=response.usage.input_tokens,
                     output_tokens=response.usage.output_tokens,
+                    reasoning_tokens=None if output_details is None else getattr(output_details, "thinking_tokens", None),
                     cache_creation_tokens=getattr(response.usage, "cache_creation_input_tokens", None),
                     cache_read_tokens=getattr(response.usage, "cache_read_input_tokens", None),
                 )

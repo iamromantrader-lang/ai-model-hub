@@ -99,10 +99,14 @@ class OpenAIAdapter:
             if not isinstance(model_id, str) or not model_id:
                 raise TypeError
             usage = response.usage
+            prompt_details = None if usage is None else getattr(usage, "prompt_tokens_details", None)
+            completion_details = None if usage is None else getattr(usage, "completion_tokens_details", None)
             tokens = None if usage is None else TokenUsage(
                 input_tokens=usage.prompt_tokens,
                 output_tokens=usage.completion_tokens,
                 total_tokens=usage.total_tokens,
+                cache_read_tokens=None if prompt_details is None else getattr(prompt_details, "cached_tokens", None),
+                reasoning_tokens=None if completion_details is None else getattr(completion_details, "reasoning_tokens", None),
             )
             return ModelResponse(
                 text=text or "", model_id=model_id,

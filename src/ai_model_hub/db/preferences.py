@@ -1,8 +1,8 @@
 import json
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from ai_model_hub.db.connection import Database
-from ai_model_hub.services.limits import ControlMode, Limits
+from ai_model_hub.services.limits import ControlMode, Limits, SpendingLimitError
 
 
 class PreferencesRepository:
@@ -23,14 +23,24 @@ class PreferencesRepository:
         value = self.get("limits")
         if value is None:
             return None
-        item = json.loads(value)
-        return Limits(
-            item["currency"],
-            *(Decimal(item[key]) if item.get(key) is not None else None
-              for key in ("daily", "monthly", "per_request")),
-            mode=ControlMode(item.get("mode", "disabled")),
-            reserve=Decimal(item.get("reserve", "0.30")),
-        )
+        try:
+            item = json.loads(value)
+            if not isinstance(item, dict):
+                raise ValueError
+            if "mode" not in item and any(item.get(key) is not None
+                                           for key in ("daily", "monthly", "per_request")):
+                raise SpendingLimitError("Старые лимиты требуют явного выбора режима")
+            return Limits(
+                item["currency"],
+                *(Decimal(item[key]) if item.get(key) is not None else None
+                  for key in ("daily", "monthly", "per_request")),
+                mode=ControlMode(item.get("mode", "disabled")),
+                reserve=Decimal(item.get("reserve", "0.30")),
+            )
+        except (ValueError, KeyError, TypeError, InvalidOperation) as error:
+            if isinstance(error, SpendingLimitError):
+                raise
+            raise SpendingLimitError("Локальные настройки лимитов повреждены") from None
 
     def set_limits(self, limits: Limits) -> None:
         item = {key: str(value) if value is not None else None

@@ -79,7 +79,7 @@ def test_database_read_and_write_errors(tmp_path, caplog):
         raise sqlite3.OperationalError("нет доступа")
     app.service.repository.save_exchange = fail_save
     run_dialog(app.console, app.reader, app.service, item.id)
-    assert "Сообщение не сохранено" in stream.getvalue()
+    assert "не сохранён" in stream.getvalue()
     assert app.service.history(item.id) == ()
 
 

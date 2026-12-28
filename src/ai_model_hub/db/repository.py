@@ -119,15 +119,17 @@ class ConversationRepository:
                  timestamp, position + 2),
             )
             usage = response.usage
+            def valid_token(value):
+                return value if type(value) is int and 0 <= value <= 2**63 - 1 else None
             connection.execute(
                     "INSERT INTO token_usage (conversation_id, response_message_id, provider, model_id, "
                     "input_tokens, output_tokens, cache_creation_tokens, cache_read_tokens, requested_at, "
                     "estimated_cost, cost_currency, tariff_snapshot) "
                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (conversation_id, response_id, provider, response.model_id, usage.input_tokens if usage else None,
-                     usage.output_tokens if usage else None,
-                     usage.cache_creation_tokens if usage else None,
-                     usage.cache_read_tokens if usage else None, timestamp,
+                    (conversation_id, response_id, provider, response.model_id, valid_token(usage.input_tokens) if usage else None,
+                     valid_token(usage.output_tokens) if usage else None,
+                     valid_token(usage.cache_creation_tokens) if usage else None,
+                     valid_token(usage.cache_read_tokens) if usage else None, timestamp,
                      str(cost.amount) if cost and cost.amount is not None else None,
                      cost.currency if cost else None, cost.tariff_snapshot if cost else None),
                 )

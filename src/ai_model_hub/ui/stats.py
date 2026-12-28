@@ -3,6 +3,8 @@ from decimal import Decimal
 
 from rich.console import Console
 from rich.table import Table
+from rich.text import Text
+from ai_model_hub.ui.output import safe_text
 
 from ai_model_hub.db.connection import Database
 from ai_model_hub.db.preferences import PreferencesRepository
@@ -38,7 +40,7 @@ def show_stats(console: Console, database: Database, conversation_id: str | None
             indicators = (f"вход {total(selected, 'input_tokens')}, выход {total(selected, 'output_tokens')}\n"
                           f"кеш создание {total(selected, 'cache_creation_tokens')}, "
                           f"чтение {total(selected, 'cache_read_tokens')}\n{cost}")
-            table.add_row(period, f"{provider} / {model}", str(len(selected)), indicators)
+            table.add_row(period, Text(safe_text(f"{provider} / {model}")), str(len(selected)), Text(safe_text(indicators)))
     console.print(table)
     if any(row["input_tokens"] is None or row["output_tokens"] is None for row in rows):
         console.print("Часть показателей: нет данных")

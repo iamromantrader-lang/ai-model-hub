@@ -70,6 +70,18 @@ def test_normalization(response, text, reason, usage):
             (result.usage.input_tokens, result.usage.output_tokens, result.usage.total_tokens)) == usage
 
 
+@pytest.mark.parametrize("details, expected", [
+    (NS(cached_tokens=3), 3),
+    (NS(cached_tokens=0), 0),
+    (None, None),
+])
+def test_cached_prompt_tokens(details, expected):
+    usage = NS(prompt_tokens=5, completion_tokens=7, total_tokens=12,
+               prompt_tokens_details=details)
+    instance, _, _ = adapter(answer(usage=usage))
+    assert instance.generate(request()).usage.cache_read_tokens == expected
+
+
 @pytest.mark.parametrize("bad", [NS(choices=[], model="test-model", usage=None),
                                   answer(text=["не текст"]), NS(choices=[NS(message=NS(content="x"), finish_reason="stop")], model=None, usage=None)])
 def test_bad_response(bad):

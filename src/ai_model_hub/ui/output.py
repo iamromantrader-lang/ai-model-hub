@@ -72,4 +72,6 @@ def show_response(console: Console, response: ModelResponse, show_reasoning: boo
         values = ("Входящие", usage.input_tokens), ("Исходящие", usage.output_tokens), (
             "Всего", usage.total_tokens), ("Создание кеша", usage.cache_creation_tokens), (
             "Чтение кеша", usage.cache_read_tokens)
-        console.print(" | ".join(f"{name}: {value if value is not None else 'нет данных'}" for name, value in values))
+        console.print(Text(safe_text(" | ".join(
+            f"{name}: {value if type(value) is int and 0 <= value <= 2**63 - 1 else 'нет данных'}"
+            for name, value in values))))

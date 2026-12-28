@@ -12,7 +12,7 @@ from ai_model_hub.ui.input import InputReader
 from ai_model_hub.ui.output import show_conversations, show_menu
 from ai_model_hub.ui.stats import show_stats
 from ai_model_hub.prompts.catalog import CATALOG
-from ai_model_hub.services.limits import ControlMode, Limits
+from ai_model_hub.services.limits import ControlMode, Limits, SpendingLimitError
 from decimal import Decimal
 
 
@@ -75,7 +75,11 @@ class Application:
             self.console.print("Действие отменено", style="yellow")
 
     def settings_screen(self) -> None:
-        limits = self.service.preferences.limits()
+        try:
+            limits = self.service.preferences.limits()
+        except SpendingLimitError as error:
+            self.console.print(str(error), style="yellow")
+            limits = None
         tariff = self.service.tariffs.get(
             "anthropic" if self.mode.value == "thinking" else "openai",
             self.settings.thinking_model if self.mode.value == "thinking" else self.settings.standard_model,

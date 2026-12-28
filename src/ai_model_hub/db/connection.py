@@ -31,6 +31,8 @@ class Database:
             version = connection.execute("PRAGMA user_version").fetchone()[0]
             if version > SCHEMA_VERSION:
                 raise RuntimeError("Версия схемы базы данных новее поддерживаемой")
+            if version < SCHEMA_VERSION:
+                connection.execute("BEGIN IMMEDIATE")
             if version == 0:
                 for statement in SCHEMA.split(";"):
                     if statement.strip():

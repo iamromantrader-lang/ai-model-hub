@@ -1,3 +1,4 @@
+from decimal import Decimal
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
@@ -14,6 +15,7 @@ from ai_model_hub.api.openai_adapter import (
 from ai_model_hub.config import Mode, Settings
 from ai_model_hub.core.models import Message, ModelRequest
 from ai_model_hub.main import main
+from ai_model_hub.services.costs import CostCalculator, Tariff
 from ai_model_hub.services.provider_selection import parse_mode, select_provider
 
 
@@ -58,6 +60,15 @@ def test_request():
     assert factory.call_args.kwargs["max_retries"] == 0
 
 
+def test_default_token_limits_allow_thinking():
+    config = Settings(anthropic_api_key="private-marker", anthropic_base_url="https://example.test",
+                      thinking_model="test-model")
+    instance = AnthropicAdapter(config, Mock(return_value=Mock()))
+    assert config.thinking_budget_tokens >= 1024
+    assert config.thinking_budget_tokens < config.max_output_tokens
+    instance.close()
+
+
 @pytest.mark.parametrize("config", [
     Settings(), settings(thinking_budget_tokens=1023), settings(thinking_budget_tokens=2048),
 ])
@@ -82,6 +93,17 @@ def test_blocks_and_usage():
             response.usage.cache_creation_tokens, response.usage.cache_read_tokens) == (2, 4, 1, 3)
     assert response.usage.total_tokens is None
     assert "secret-signature" not in repr(response)
+
+
+def test_optional_thinking_token_usage():
+    usage = NS(input_tokens=2, output_tokens=7,
+               output_tokens_details=NS(thinking_tokens=3))
+    instance, _, _ = adapter(result(usage=usage))
+    tokens = instance.generate(request()).usage
+    assert tokens.reasoning_tokens == 3
+    assert tokens.output_tokens == 7
+    assert CostCalculator.calculate(tokens, Tariff("anthropic", "test-model", "USD",
+                                     Decimal("1"), Decimal("1"), 1, "2026-01-01")).amount == 9
 
 
 def test_empty_and_missing_usage():
@@ -136,9 +158,13 @@ def test_mode_selection(monkeypatch, capsys):
     assert parse_mode("normal") == Mode.NORMAL
     with pytest.raises(ValueError):
         parse_mode("unknown")
-    for value, code in (("", 0), ("normal", 0), ("wrong", 2)):
-        monkeypatch.setattr("builtins.input", lambda _, v=value: v)
-        assert main() == code
+    for value in ("", "normal"):
+        choices = iter((value, "8"))
+        monkeypatch.setattr("builtins.input", lambda _, items=choices: next(items))
+        assert main() == 0
+    choices = iter(("wrong", "", "8"))
+    monkeypatch.setattr("builtins.input", lambda _, items=choices: next(items))
+    assert main() == 0
     assert "private-marker" not in capsys.readouterr().out
 
 

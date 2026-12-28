@@ -23,8 +23,8 @@ class Settings(BaseModel):
     thinking_model: str = ""
     default_mode: Mode = Mode.THINKING
     request_timeout: float = Field(default=30, gt=0)
-    max_output_tokens: int = Field(default=1024, gt=0)
-    thinking_budget_tokens: int = Field(default=512, gt=0)
+    max_output_tokens: int = Field(default=2048, gt=0)
+    thinking_budget_tokens: int = Field(default=1024, gt=0)
     sqlite_path: Path = Path("ai_model_hub.db")
     context_max_messages: int = Field(default=40, ge=0)
     context_max_chars: int = Field(default=20000, gt=0)

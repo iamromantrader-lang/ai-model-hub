@@ -1,4 +1,6 @@
 from uuid import uuid4
+import sqlite3
+import logging
 from datetime import datetime, timedelta, timezone
 
 from ai_model_hub.config import Mode, Settings
@@ -9,9 +11,17 @@ from ai_model_hub.db.preferences import PreferencesRepository
 from ai_model_hub.db.usage import UsageRepository
 from ai_model_hub.prompts.catalog import get_specialization
 from ai_model_hub.services.costs import CostCalculator, TariffCatalog
-from ai_model_hub.services.limits import LimitChecker
+from ai_model_hub.services.limits import LimitChecker, SpendingLimitError
 from ai_model_hub.services.context import ContextBuilder
 from ai_model_hub.services.provider_selection import select_provider
+
+LOG = logging.getLogger(__name__)
+
+
+class PostResponsePersistenceError(RuntimeError):
+    def __init__(self, response: ModelResponse):
+        super().__init__("Ответ получен, но не сохранён. Поставщик мог списать средства")
+        self.response = response
 
 
 class ConversationService:
@@ -29,6 +39,7 @@ class ConversationService:
         self.clock = clock or (lambda: datetime.now(timezone.utc))
         self.strict_input_bound = strict_input_bound
         self.last_limit_warning: str | None = None
+        self.unrecorded_response = False
 
     def create(self, title: str, system_prompt: str = "", mode: Mode = Mode.THINKING,
                specialization_id: str = "general") -> Conversation:
@@ -66,6 +77,8 @@ class ConversationService:
         return self.repository.history(identifier)
 
     def send(self, identifier: str, user_text: str, request_id: str | None = None) -> ModelResponse | None:
+        if self.unrecorded_response:
+            raise SpendingLimitError("Предыдущий ответ не сохранён. Новые запросы заблокированы до перезапуска")
         request_id = request_id or str(uuid4())
         if self.repository.saved_response(request_id, identifier):
             return None
@@ -88,7 +101,7 @@ class ConversationService:
                                            next_month.isoformat()) if limits.monthly is not None else None
             if limits.mode.value == "strict":
                 input_count = self.strict_input_bound(request, provider_name, configured_model) if self.strict_input_bound else None
-                verified = input_count is not None
+                verified = type(input_count) is int and input_count >= 0
             else:
                 input_count = self.context.estimate_chars(sum(len(item.content) for item in request.messages))
                 input_count += 4 * len(request.messages)
@@ -100,22 +113,35 @@ class ConversationService:
         try:
             response = provider.generate(request)
         finally:
-            provider.close()
+            try:
+                provider.close()
+            except Exception as error:
+                LOG.warning("Не удалось закрыть клиент поставщика: %s", type(error).__name__)
         cost = CostCalculator.calculate(response.usage, self.tariffs.get(provider_name, response.model_id))
-        self.repository.save_exchange(identifier, request_id, user_text, response, provider_name, cost,
-                                      self.clock().astimezone(timezone.utc).isoformat())
-        if limits and limits.active and cost.amount is not None:
-            moment = self.clock().astimezone(timezone.utc)
-            day = moment.replace(hour=0, minute=0, second=0, microsecond=0)
-            month = day.replace(day=1)
-            next_month = (month.replace(year=month.year + 1, month=1) if month.month == 12
-                          else month.replace(month=month.month + 1))
-            day_total = self.usage.spent(limits.currency, day.isoformat(),
-                                         (day + timedelta(days=1)).isoformat()) if limits.daily is not None else None
-            month_total = self.usage.spent(limits.currency, month.isoformat(),
-                                           next_month.isoformat()) if limits.monthly is not None else None
-            if ((limits.per_request is not None and cost.amount > limits.per_request) or
-                    (limits.daily is not None and day_total is not None and day_total > limits.daily) or
-                    (limits.monthly is not None and month_total is not None and month_total > limits.monthly)):
-                self.last_limit_warning = "Расчётные расходы превысили локальный лимит"
+        try:
+            self.repository.save_exchange(identifier, request_id, user_text, response, provider_name, cost,
+                                          self.clock().astimezone(timezone.utc).isoformat())
+        except (sqlite3.Error, OverflowError, TypeError, ValueError):
+            self.unrecorded_response = True
+            raise PostResponsePersistenceError(response) from None
+        try:
+            if limits and limits.active and cost.amount is not None and cost.currency == limits.currency:
+                moment = self.clock().astimezone(timezone.utc)
+                day = moment.replace(hour=0, minute=0, second=0, microsecond=0)
+                month = day.replace(day=1)
+                next_month = (month.replace(year=month.year + 1, month=1) if month.month == 12
+                              else month.replace(month=month.month + 1))
+                day_total = self.usage.spent(limits.currency, day.isoformat(),
+                                             (day + timedelta(days=1)).isoformat()) if limits.daily is not None else None
+                month_total = self.usage.spent(limits.currency, month.isoformat(),
+                                               next_month.isoformat()) if limits.monthly is not None else None
+                if ((limits.per_request is not None and cost.amount > limits.per_request) or
+                        (limits.daily is not None and day_total is not None and day_total > limits.daily) or
+                        (limits.monthly is not None and month_total is not None and month_total > limits.monthly)):
+                    self.last_limit_warning = "Расчётные расходы превысили локальный лимит"
+        except sqlite3.Error as error:
+            LOG.error("Не удалось проверить остаток после сохранения ответа: %s", type(error).__name__)
+            self.last_limit_warning = "Ответ сохранён, но остаток бюджета недоступен"
+        if limits and limits.active and cost.currency != limits.currency:
+            self.last_limit_warning = "Фактическую стоимость нельзя сравнить с лимитом из-за валюты или отсутствующего тарифа"
         return response
