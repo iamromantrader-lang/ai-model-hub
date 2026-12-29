@@ -79,6 +79,23 @@ def test_stats_missing(tmp_path):
     assert "нет данных" in stream.getvalue()
 
 
+def test_stats_labels_show_current_scope(tmp_path):
+    app, service, _, stream = make_app(tmp_path, lambda _: "", width=120)
+    first = service.create("Первый")
+    second = service.create("Второй")
+    for item in (first, second):
+        service.repository.save_exchange(item.id, item.id, "Вопрос",
+                                         ModelResponse("Ответ", "м", usage=TokenUsage(1, 2)), "openai")
+    show_stats(app.console, service.repository.database, first.id)
+    local_output = stream.getvalue()
+    assert "текущий диалог" in local_output
+    assert "все диалоги" not in local_output
+    stream.seek(0)
+    stream.truncate()
+    show_stats(app.console, service.repository.database)
+    assert "все диалоги" in stream.getvalue()
+
+
 def test_commands_and_archive(tmp_path):
     answers = iter(("", "1", "Тест", "", "", "/thinking", "/help", "/clear", "/rename", "Новое", "/menu",
                     "3", "1", "a", "4", "1", "u", "8"))

@@ -24,7 +24,8 @@ def show_stats(console: Console, database: Database, conversation_id: str | None
     groups = (("Все запросы", rows),
               ("Сегодня", [row for row in rows if row["requested_at"][:10] == now.date().isoformat()]),
               ("Этот месяц", [row for row in rows if row["requested_at"][:7] == now.strftime("%Y-%m")]))
-    table = Table(title="Статистика токенов", show_lines=True)
+    title = "Статистика токенов: текущий диалог" if conversation_id is not None else "Статистика токенов: все диалоги"
+    table = Table(title=title, show_lines=True)
     for name in ("Период", "Поставщик / модель", "Запросов", "Показатели"):
         table.add_column(name)
     def total(selected, key):

@@ -1,9 +1,24 @@
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
 from ai_model_hub.core.models import TokenUsage
 from ai_model_hub.services.costs import CostCalculator, Tariff, TariffCatalog
+
+
+def test_example_tariffs_match_verified_calculations():
+    catalog = TariffCatalog.from_file(Path(__file__).resolve().parents[1] / "tariffs.example.json")
+    cases = (
+        ("anthropic", "anthropic/claude-sonnet-4-6", TokenUsage(92, 17, cache_creation_tokens=0,
+                                                               cache_read_tokens=0), Decimal("0.136930")),
+        ("openai", "openai/gpt-4.1-mini", TokenUsage(72, 5, cache_read_tokens=0),
+         Decimal("0.009553")),
+    )
+    for provider, model, usage, expected in cases:
+        estimate = CostCalculator.calculate(usage, catalog.get(provider, model))
+        assert estimate.amount == expected
+        assert estimate.currency == "RUB"
 
 
 @pytest.mark.parametrize("cache_creation, cache_read", [(0, None), (None, 0), (0, 0)])

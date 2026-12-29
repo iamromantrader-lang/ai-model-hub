@@ -234,3 +234,4 @@ __marimo__/
 .env.*
 !.env.example
 .logs/
+tariffs.json

@@ -91,12 +91,22 @@ class AnthropicAdapter:
             usage = None
             if response.usage is not None:
                 output_details = getattr(response.usage, "output_tokens_details", None)
+                input_tokens = response.usage.input_tokens
+                output_tokens = response.usage.output_tokens
+                cache_creation_tokens = getattr(response.usage, "cache_creation_input_tokens", None)
+                cache_read_tokens = getattr(response.usage, "cache_read_input_tokens", None)
+                parts = (input_tokens, output_tokens, cache_creation_tokens, cache_read_tokens)
+                total_tokens = None
+                if all(type(value) is int and 0 <= value <= 2**63 - 1 for value in parts):
+                    total = sum(parts)
+                    total_tokens = total if total <= 2**63 - 1 else None
                 usage = TokenUsage(
-                    input_tokens=response.usage.input_tokens,
-                    output_tokens=response.usage.output_tokens,
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
                     reasoning_tokens=None if output_details is None else getattr(output_details, "thinking_tokens", None),
-                    cache_creation_tokens=getattr(response.usage, "cache_creation_input_tokens", None),
-                    cache_read_tokens=getattr(response.usage, "cache_read_input_tokens", None),
+                    total_tokens=total_tokens,
+                    cache_creation_tokens=cache_creation_tokens,
+                    cache_read_tokens=cache_read_tokens,
                 )
             return ModelResponse(
                 text="".join(text_blocks), model_id=response.model,

@@ -91,7 +91,7 @@ def test_blocks_and_usage():
     assert response.finish_reason == "max_tokens"
     assert (response.usage.input_tokens, response.usage.output_tokens,
             response.usage.cache_creation_tokens, response.usage.cache_read_tokens) == (2, 4, 1, 3)
-    assert response.usage.total_tokens is None
+    assert response.usage.total_tokens == 10
     assert "secret-signature" not in repr(response)
 
 
@@ -102,8 +102,26 @@ def test_optional_thinking_token_usage():
     tokens = instance.generate(request()).usage
     assert tokens.reasoning_tokens == 3
     assert tokens.output_tokens == 7
+    assert tokens.total_tokens is None
     assert CostCalculator.calculate(tokens, Tariff("anthropic", "test-model", "USD",
                                      Decimal("1"), Decimal("1"), 1, "2026-01-01")).amount == 9
+
+
+@pytest.mark.parametrize("incoming, outgoing, created, read, thinking, expected", [
+    (92, 17, 0, 0, 5, 109),
+    (92, 17, 4, 3, 5, 116),
+    (None, 17, 0, 0, 5, None),
+    (92, None, 0, 0, 5, None),
+    (92, 17, None, 0, 5, None),
+    (92, 17, 0, None, 5, None),
+])
+def test_total_tokens_include_cache_once_without_recounting_thinking(
+        incoming, outgoing, created, read, thinking, expected):
+    usage = NS(input_tokens=incoming, output_tokens=outgoing,
+               cache_creation_input_tokens=created, cache_read_input_tokens=read,
+               output_tokens_details=NS(thinking_tokens=thinking))
+    instance, _, _ = adapter(result(usage=usage))
+    assert instance.generate(request()).usage.total_tokens == expected
 
 
 def test_empty_and_missing_usage():
