@@ -1,0 +1,23 @@
+[
+  {
+    "provider": "anthropic",
+    "model_id": "anthropic/claude-sonnet-4-6",
+    "currency": "RUB",
+    "input_price": 774,
+    "output_price": 3866,
+    "cache_creation_price": 967,
+    "cache_read_price": 78,
+    "unit_tokens": 1000000,
+    "valid_date": "2026-12-29"
+  },
+  {
+    "provider": "openai",
+    "model_id": "openai/gpt-4.1-mini",
+    "currency": "RUB",
+    "input_price": 104,
+    "output_price": 413,
+    "cache_read_price": 26,
+    "unit_tokens": 1000000,
+    "valid_date": "2026-12-29"
+  }
+]

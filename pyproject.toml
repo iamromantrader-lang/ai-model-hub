@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=70"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-model-hub"
+version = "1.0.0.dev0"
+description = "Модульный консольный AI-ассистент"
+requires-python = ">=3.12"
+dependencies = ["openai", "anthropic", "httpx", "rich", "pydantic>=2", "python-dotenv"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
